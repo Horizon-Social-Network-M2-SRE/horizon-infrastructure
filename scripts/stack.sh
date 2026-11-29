@@ -55,7 +55,7 @@ case "${1:-help}" in
     ;;
   test) bash scripts/smoke-test.sh ;;
   down) compose --profile "*" down ;;
-  logs) compose logs -f --tail=100 ;;
+  logs) compose --profile "*" logs -f --tail=100 ;;
   ps) compose ps ;;
   clean)
     # Removes the containers AND the MongoDB/Redis volumes of this stack only.

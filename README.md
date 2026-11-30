@@ -55,6 +55,13 @@ COMPOSE_PROFILES=web             # once horizon-web has a Dockerfile (S1-10)
 then `make up-local`. `make up` pulls the `:main` images that the reusable workflows (below) push
 to GHCR once backend and web call them.
 
+### Sign in with Google
+
+Off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env` (never commit them).
+The OAuth client is a "Web application" client in Google Cloud Console with the authorized
+redirect URI `http://localhost:8080/api/auth/google/callback`. Only verified `horizon-tech.tn`
+and `horizon-university.tn` accounts can sign in. After changing `.env`: `make down && make up-local`.
+
 ### Smoke tests
 
 `scripts/smoke-test.sh` checks, through the gateway: api liveness and readiness (MongoDB + Redis),

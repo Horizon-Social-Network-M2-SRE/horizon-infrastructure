@@ -52,6 +52,10 @@ services:
       REFRESH_COOKIE_PATH: /api/auth
       # Trust X-Forwarded-* from the gateway (the api has no host port, only the gateway reaches it).
       FORWARDED_ALLOW_IPS: "*"
+      # Sign in with Google: off while the client id and secret are empty. Real values only in .env.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/auth/google/callback}
     depends_on:
       mongo:
         condition: service_healthy

@@ -57,10 +57,13 @@ to GHCR once backend and web call them.
 
 ### Sign in with Google
 
-Off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env` (never commit them).
-The OAuth client is a "Web application" client in Google Cloud Console with the authorized
-redirect URI `http://localhost:8080/api/auth/google/callback`. Only verified `horizon-tech.tn`
-and `horizon-university.tn` accounts can sign in. After changing `.env`: `make down && make up-local`.
+Off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env` (never commit them);
+while off, the web app hides the Google button. The OAuth client is a "Web application" client in
+Google Cloud Console. Its authorized redirect URIs must include
+`http://localhost:<GATEWAY_PORT>/api/auth/google/callback` for every port the team uses
+(`8080` by default, so a teammate on `GATEWAY_PORT=8088` needs the `8088` one added).
+`GOOGLE_REDIRECT_URI` follows `GATEWAY_PORT` unless set. Only verified `horizon-tech.tn` and
+`horizon-university.tn` accounts can sign in. After changing `.env`: `make down && make up-local`.
 
 ### Smoke tests
 

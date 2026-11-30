@@ -55,7 +55,8 @@ services:
       # Sign in with Google: off while the client id and secret are empty. Real values only in .env.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/auth/google/callback}
+      # Follows GATEWAY_PORT unless set; it must be listed on the OAuth client's redirect URIs.
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:${GATEWAY_PORT:-8080}/api/auth/google/callback}
     depends_on:
       mongo:
         condition: service_healthy

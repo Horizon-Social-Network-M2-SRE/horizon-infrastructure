@@ -1,0 +1,45 @@
+# SLO draft (S2-10): posting journey. Sloth spec; refined in Sprint 5.
+#
+# Journey: a signed-in user publishes a post.
+# Request: POST /posts (Sprint 3, S3). Until the route exists these queries return no data, so the
+# SLO reads as "no traffic", not as a breach.
+# Not an error: 4xx (validation 422, 401 without a token, 413 too large).
+version: "prometheus/v1"
+service: "horizon-api"
+labels:
+  journey: posting
+  owner: platform
+slos:
+  - name: "posting-availability"
+    objective: 99.5
+    description: "Post creations answered without a server error (5xx)."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_requests_total{job="api",handler="/posts",method="POST",status=~"5.."}[{{.window}}]))
+        total_query: |
+          sum(rate(http_requests_total{job="api",handler="/posts",method="POST"}[{{.window}}]))
+    alerting:
+      name: PostingAvailability
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true
+
+  - name: "posting-latency"
+    objective: 95
+    description: "Post creations answered in under 1 s (write to MongoDB and fan-out enqueued)."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler="/posts",method="POST"}[{{.window}}]))
+          -
+          sum(rate(http_request_duration_seconds_bucket{job="api",handler="/posts",method="POST",le="1.0"}[{{.window}}]))
+        total_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler="/posts",method="POST"}[{{.window}}]))
+    alerting:
+      name: PostingLatency
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true

@@ -58,6 +58,28 @@ else
   echo "skip web served on / (web profile not running; S1-10)"
 fi
 
+# S2-09: Prometheus scrapes the api. Its first scrape can take one interval (15 s) after start.
+if grep -qx prometheus <<<"$(docker compose ps --services --status running 2>/dev/null)"; then
+  if [[ -z "${PROMETHEUS_PORT:-}" && -f .env ]]; then
+    PROMETHEUS_PORT="$(sed -n 's/^PROMETHEUS_PORT=//p' .env)"
+  fi
+  PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:${PROMETHEUS_PORT:-9090}}"
+  api_target=""
+  for _ in $(seq 1 30); do
+    api_target="$(curl -s "$PROMETHEUS_URL/api/v1/targets?scrapePool=api&state=active")"
+    grep -q '"health":"up"' <<<"$api_target" && break
+    sleep 1
+  done
+  if grep -q '"health":"up"' <<<"$api_target"; then
+    echo "ok   prometheus scrapes the api (target up)"
+  else
+    echo "FAIL prometheus scrapes the api: target not up after 30 s ($PROMETHEUS_URL/targets)"
+    fails=$((fails + 1))
+  fi
+else
+  echo "FAIL prometheus container is not running"; fails=$((fails + 1))
+fi
+
 if (( fails > 0 )); then
   echo "$fails smoke test(s) failed"; exit 1
 fi

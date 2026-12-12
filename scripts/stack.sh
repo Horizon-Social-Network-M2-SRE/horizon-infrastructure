@@ -29,6 +29,12 @@ cmd_env() {
   echo ".env created with a random JWT_SECRET"
 }
 
+prometheus_url() {
+  local port="${PROMETHEUS_PORT:-}"
+  [[ -z "$port" && -f .env ]] && port="$(sed -n 's/^PROMETHEUS_PORT=//p' .env)"
+  echo "http://localhost:${port:-9090}"
+}
+
 gateway_url() {
   local port="${GATEWAY_PORT:-}"
   [[ -z "$port" && -f .env ]] && port="$(sed -n 's/^GATEWAY_PORT=//p' .env)"
@@ -46,12 +52,12 @@ case "${1:-help}" in
       echo "Start failed. If the images are missing or private on GHCR, use: bash scripts/stack.sh up-local" >&2
       exit 1
     fi
-    echo "Stack ready: $(gateway_url)  (api: /api/health)"
+    echo "Stack ready: $(gateway_url)  (api: /api/health, Prometheus: $(prometheus_url)/targets)"
     ;;
   up-local)
     cmd_env
     local_compose up -d --build --wait
-    echo "Stack ready (local build): $(gateway_url)"
+    echo "Stack ready (local build): $(gateway_url)  (Prometheus: $(prometheus_url)/targets)"
     ;;
   test) bash scripts/smoke-test.sh ;;
   down) compose --profile "*" down ;;

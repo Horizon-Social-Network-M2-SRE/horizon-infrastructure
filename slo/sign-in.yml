@@ -1,0 +1,48 @@
+# SLO draft (S2-10): sign-in journey. Sloth spec; targets and windows are refined in Sprint 5,
+# when Sloth generates the recording and alert rules for the demo cluster.
+#
+# Journey: a student, staff member or teacher signs in (password or Google) and stays signed in
+# (silent refresh of the access token).
+# Requests: POST /auth/login, POST /auth/refresh, GET /auth/google/callback.
+# Not an error: 401 for a wrong password or an expired refresh token, 403 for a non-Horizon Google
+# account. Those are the user's answer, counted in auth_login_total{result="failure"} etc.
+version: "prometheus/v1"
+service: "horizon-api"
+labels:
+  journey: sign-in
+  owner: platform
+slos:
+  - name: "sign-in-availability"
+    objective: 99.5
+    description: "Sign-in requests answered without a server error (5xx)."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_requests_total{job="api",handler=~"/auth/login|/auth/refresh|/auth/google/callback",status=~"5.."}[{{.window}}]))
+        total_query: |
+          sum(rate(http_requests_total{job="api",handler=~"/auth/login|/auth/refresh|/auth/google/callback"}[{{.window}}]))
+    alerting:
+      name: SignInAvailability
+      page_alert:
+        disable: true   # alert routing comes in Sprint 5
+      ticket_alert:
+        disable: true
+
+  - name: "sign-in-latency"
+    objective: 95
+    description: "Password sign-in and refresh answered in under 500 ms (argon2 verify included)."
+    sli:
+      events:
+        # Slow = all requests minus those in the 0.5 s bucket.
+        error_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler=~"/auth/login|/auth/refresh"}[{{.window}}]))
+          -
+          sum(rate(http_request_duration_seconds_bucket{job="api",handler=~"/auth/login|/auth/refresh",le="0.5"}[{{.window}}]))
+        total_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler=~"/auth/login|/auth/refresh"}[{{.window}}]))
+    alerting:
+      name: SignInLatency
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true

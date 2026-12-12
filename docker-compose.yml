@@ -1,9 +1,10 @@
-# Horizon local stack (S1-09): gateway -> web + api, MongoDB, Redis.
+# Horizon local stack (S1-09): gateway -> web + api, MongoDB, Redis; Prometheus (S2-09).
 # Usage: make up | make up-local | make test   (or: bash scripts/stack.sh <command>)
 #
 # The browser only talks to the gateway (http://localhost:8080), like the Traefik ingress in
 # Kubernetes: / goes to web, /api/* to the api with /api stripped, /ws to the api.
-# Only the gateway publishes a host port; debug the data stores with `docker compose exec`.
+# Only the gateway and Prometheus (http://localhost:9090) publish a host port, both on 127.0.0.1;
+# debug the data stores with `docker compose exec`.
 
 name: horizon
 
@@ -106,6 +107,28 @@ services:
       timeout: 3s
       retries: 10
 
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./compose/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   mongo-data:
   redis-data:
+  prometheus-data:

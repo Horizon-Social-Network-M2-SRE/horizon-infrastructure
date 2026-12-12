@@ -1,0 +1,59 @@
+# SLO draft (S2-10): feed journey. Sloth spec; refined in Sprint 5.
+#
+# Journey: a signed-in user opens their feed, and a connection's new post reaches it.
+# Request: GET /feed (Sprint 3). No data until the route exists.
+# Headline requirement: a post reaches a connection's feed in under 2 s. Measuring it needs a
+# delivery metric the api does not have yet (proposed for S3: a histogram feed_delivery_seconds,
+# from post creation to the push on /ws). Its SLO is the commented block at the end.
+version: "prometheus/v1"
+service: "horizon-api"
+labels:
+  journey: feed
+  owner: platform
+slos:
+  - name: "feed-availability"
+    objective: 99.5
+    description: "Feed reads answered without a server error (5xx)."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_requests_total{job="api",handler="/feed",method="GET",status=~"5.."}[{{.window}}]))
+        total_query: |
+          sum(rate(http_requests_total{job="api",handler="/feed",method="GET"}[{{.window}}]))
+    alerting:
+      name: FeedAvailability
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true
+
+  - name: "feed-latency"
+    objective: 95
+    description: "Feed pages answered in under 500 ms."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler="/feed",method="GET"}[{{.window}}]))
+          -
+          sum(rate(http_request_duration_seconds_bucket{job="api",handler="/feed",method="GET",le="0.5"}[{{.window}}]))
+        total_query: |
+          sum(rate(http_request_duration_seconds_count{job="api",handler="/feed",method="GET"}[{{.window}}]))
+    alerting:
+      name: FeedLatency
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true
+
+  # Enable in S3 once feed_delivery_seconds exists (buckets must include 2.0).
+  # - name: "feed-freshness"
+  #   objective: 99
+  #   description: "A new post reaches each connected, online reader's feed in under 2 s."
+  #   sli:
+  #     events:
+  #       error_query: |
+  #         sum(rate(feed_delivery_seconds_count[{{.window}}]))
+  #         -
+  #         sum(rate(feed_delivery_seconds_bucket{le="2.0"}[{{.window}}]))
+  #       total_query: |
+  #         sum(rate(feed_delivery_seconds_count[{{.window}}]))

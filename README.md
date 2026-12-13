@@ -36,8 +36,9 @@ The first run creates `.env` from `.env.example` with a random `JWT_SECRET`. `.e
 | http://localhost:8080/api/... | api, with `/api` stripped (`/api/health` → `/health`) |
 | http://localhost:8080/ws | api WebSocket (S3) |
 | http://localhost:9090/targets | Prometheus (S2-09): scrapes the api, the gateway and itself |
+| http://localhost:3001 | Grafana: the "Horizon: API overview and SLOs" dashboard (no login to view) |
 
-Only the gateway and Prometheus publish a port, both on `127.0.0.1`. **If 8080 is already used** (Jenkins, another proxy...), set
+Only the gateway, Prometheus and Grafana publish a port, all on `127.0.0.1`. **If 8080 is already used** (Jenkins, another proxy...), set
 `GATEWAY_PORT=8081` (or any free port) in `.env`, then `make down && make up`: otherwise the
 gateway cannot bind and `make test` stops with "gateway container is not running". Debug the data
 stores with `docker compose exec mongo mongosh` or `docker compose exec redis redis-cli`.
@@ -49,6 +50,26 @@ through `/api`), `gateway` (Traefik metrics) and `prometheus`. Open http://local
 the three targets should be **UP** within 15 s of `make up`; `make test` fails if `api` is not. Data
 is kept 7 days in the `prometheus-data` volume (`make clean` deletes it). If 9090 is taken, set
 `PROMETHEUS_PORT` in `.env`.
+
+### Grafana dashboard and failure drill (demo)
+
+`compose/grafana/` provisions Grafana with Prometheus as its data source and one dashboard,
+"Horizon: API overview and SLOs": is the api up, availability against the 99.5 % SLO, p95 latency
+against 500 ms, the error budget left for sign-in, traffic by status and route, sign-ins by result,
+and the gateway. It reads the same series as the SLO drafts in `slo/`. Viewing needs no login; to edit
+(the dashboard is provisioned, so save changes to `compose/grafana/dashboards/*.json`), sign in as
+`admin` with `GRAFANA_ADMIN_PASSWORD` (default `horizon-local`, local use only). If 3001 is taken,
+set `GRAFANA_PORT` in `.env`.
+
+Two scripts make the graphs move for a demo:
+
+```bash
+bash scripts/demo-traffic.sh 300     # steady traffic through the gateway (terminal 1)
+bash scripts/demo-failure.sh redis   # terminal 2: stops Redis 60 s, prints /health/ready, restarts it
+```
+
+While Redis is down `/health/ready` answers 503, sign-in answers 503 (the sessions store is down),
+the "5xx per second" and availability panels move, and everything returns to 200 once Redis is back.
 
 The gateway is Traefik with the same routes as the Kubernetes Ingress, so the refresh cookie
 path (`/api/auth`) and same-origin calls behave like in the cluster.

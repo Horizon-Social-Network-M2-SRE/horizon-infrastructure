@@ -1,4 +1,4 @@
-# Local Prometheus (S2-09): scrapes the api, the gateway and itself on the Compose network.
+# Local Prometheus (S2-09): scrapes the api, the worker, the gateway and itself on the Compose network.
 # The same jobs become ServiceMonitors on the demo cluster (kube-prometheus-stack, S5).
 global:
   scrape_interval: 15s
@@ -11,6 +11,12 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ["api:8000"]
+
+  # Celery worker (S3-02): feed_fanout_runs_total, feed_fanout_duration_seconds, feed_fanout_feeds.
+  # In FANOUT_MODE=inline these series come from the api job instead.
+  - job_name: worker
+    static_configs:
+      - targets: ["worker:9101"]
 
   # Traefik entrypoint and router metrics (--metrics.prometheus, served on its :8080 entrypoint).
   - job_name: gateway

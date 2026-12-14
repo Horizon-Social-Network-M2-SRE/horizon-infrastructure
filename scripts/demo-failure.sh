@@ -3,6 +3,7 @@
 # Usage: bash scripts/demo-failure.sh [redis|mongo] [seconds]   (default: redis, 60)
 # Run `bash scripts/demo-traffic.sh 300` in another terminal first so the graphs move.
 set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
 
 service="${1:-redis}"
 [[ "$service" == "mongo" ]] || service=redis
@@ -17,10 +18,12 @@ ready() { curl -s -w '  -> HTTP %{http_code}\n' "$BASE_URL/api/health/ready"; }
 
 echo "1/3 before:  $(ready)"
 echo "2/3 stopping $service for ${down_for} s ..."
+# Whatever happens next (Ctrl+C included), the service always comes back.
+trap 'docker compose start "$service" >/dev/null' EXIT
 docker compose stop "$service" >/dev/null
 for ((i = 0; i < down_for; i += 10)); do
   sleep 10
-  echo "    +${i}s: $(ready)"
+  echo "    +$((i + 10))s: $(ready)"
 done
 echo "3/3 starting $service again ..."
 docker compose start "$service" >/dev/null

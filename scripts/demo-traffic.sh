@@ -6,6 +6,7 @@
 # correct answer, not an error). While Redis is down the sign-in and the protected route answer 503:
 # that is what the availability and "5xx" panels show during the failure drill.
 set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
 
 if [[ -z "${GATEWAY_PORT:-}" && -f .env ]]; then
   GATEWAY_PORT="$(sed -n 's/^GATEWAY_PORT=//p' .env)"

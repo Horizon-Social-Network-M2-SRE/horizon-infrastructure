@@ -6,9 +6,10 @@ services:
     build:
       context: ${BACKEND_DIR:-../horizon-backend}
 
-  # The api image, built once for both services.
+  # The api image, built once for both services: never pulled (it only exists locally).
   worker:
     image: horizon-backend:local
+    pull_policy: never
     depends_on:
       api:
         condition: service_started

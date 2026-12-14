@@ -109,7 +109,7 @@ What to do when something breaks on the stack, and what we learned when it did.
 | | |
 | --- | --- |
 | [runbooks/redis-down.md](runbooks/redis-down.md) | Redis is down: sign-in answers 503. How to recognise it, check, recover and confirm, and what not to do |
-| [postmortems/2026-12-16-redis-drill.md](postmortems/2026-12-16-redis-drill.md) | The Redis failure drill of the Sprint 2 demo: timeline, error budget used, action items |
+| [postmortems/2026-12-16-redis-drill.md](postmortems/2026-12-16-redis-drill.md) | The Redis failure drill of the Sprint 2 demo (draft until the demo): timeline, error budget used, action items |
 
 A post-mortem is blameless and ends with action items that have an owner. Write one for every real
 outage, and for every drill whose lessons we want to keep.

@@ -14,7 +14,7 @@ with `kubectl` instead of `docker compose`.
 | `curl -s localhost:8080/api/health/ready` | `503` `{"status":"unavailable","checks":{"mongodb":"ok","redis":"down"}}` |
 | `docker compose ps` | `redis` stopped, restarting or `unhealthy`; `api` turns `unhealthy` (its healthcheck reads `/health/ready`) |
 | Grafana, "Horizon: API overview and SLOs" | "5xx per second" rises on `/auth/login` and `/auth/refresh`; availability and "Error budget left, sign-in" drop; the gateway panel shows `503` |
-| Web app | Sign-in says "Sign-in failed. Please try again."; signed-in pages retry, then show their error state |
+| Web app | Sign-in says "Sign-in failed. Please try again."; a signed-in page shows "Horizon is not available right now." with Try again and stays signed in (horizon-web #49; before it, a reload could go to `/login`) |
 | `docker compose logs api` | `Redis unavailable on POST /auth/login: ConnectionError(...)` (WARNING, one line per refused request) |
 
 **Not this runbook:**

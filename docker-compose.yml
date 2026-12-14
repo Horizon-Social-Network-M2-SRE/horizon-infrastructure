@@ -3,7 +3,7 @@
 #
 # The browser only talks to the gateway (http://localhost:8080), like the Traefik ingress in
 # Kubernetes: / goes to web, /api/* to the api with /api stripped, /ws to the api.
-# Only the gateway and Prometheus (http://localhost:9090) publish a host port, both on 127.0.0.1;
+# Only the gateway, Prometheus (http://localhost:9090) and Grafana publish a host port, all on 127.0.0.1;
 # debug the data stores with `docker compose exec`.
 
 name: horizon

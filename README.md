@@ -45,13 +45,31 @@ stores with `docker compose exec mongo mongosh` or `docker compose exec redis re
 ### Prometheus (S2-09)
 
 `compose/prometheus/prometheus.yml` scrapes every 15 s: `api` (`api:8000/metrics`, directly, not
-through `/api`), `gateway` (Traefik metrics) and `prometheus`. Open http://localhost:9090/targets:
-the three targets should be **UP** within 15 s of `make up`; `make test` fails if `api` is not. Data
+through `/api`), `worker` (`worker:9101`, the fan-out metrics), `gateway` (Traefik metrics) and `prometheus`. Open http://localhost:9090/targets:
+the targets should be **UP** within 15 s of `make up`; `make test` fails if `api` or `worker` is not. Data
 is kept 7 days in the `prometheus-data` volume (`make clean` deletes it). If 9090 is taken, set
 `PROMETHEUS_PORT` in `.env`.
 
 The gateway is Traefik with the same routes as the Kubernetes Ingress, so the refresh cookie
 path (`/api/auth`) and same-origin calls behave like in the cluster.
+
+### Feed fan-out worker (S3-02)
+
+`worker` runs the backend image as a Celery worker (`celery -A app.worker worker --pool solo`),
+decision 2 of the decisions log. `POST /posts` stores the post, queues its id on Redis (the broker)
+and answers 201; the worker then writes the post into the Redis feed of its author and of each
+accepted connection. Its metrics (`feed_fanout_runs_total`, `feed_fanout_duration_seconds`,
+`feed_fanout_feeds`) are on `worker:9101` for Prometheus.
+
+- **Logs:** `docker compose logs -f worker` shows one `Task feed.fan_out[...] succeeded` line per post.
+- **Worker stopped:** posts are still created; their ids wait in the Redis list `celery` and the
+  feeds catch up as soon as the worker is back (`docker compose start worker`).
+- **Fallback:** `FANOUT_MODE=inline` in `.env`, then `make down && make up`: the api runs the
+  fan-out itself and the `feed_fanout_*` series come from the `api` job. The `worker` container
+  keeps running but receives nothing.
+- **More throughput:** `docker compose up -d --scale worker=3`, not a bigger pool.
+
+`make up-local` builds the worker from the same `BACKEND_DIR` as the api (one image).
 
 ### Using a local build of one service
 
@@ -78,7 +96,7 @@ Google Cloud Console. Its authorized redirect URIs must include
 
 `scripts/smoke-test.sh` checks, through the gateway: api liveness and readiness (MongoDB + Redis),
 prefix stripping, `/metrics`, a protected route returning 401, login rejecting an unknown user,
-`/` once the web app runs, and the Prometheus `api` target being up. It refuses to run if this stack's `gateway` container is not up
+`/` once the web app runs, the fan-out worker being healthy, and the Prometheus `api` and `worker` targets being up. It refuses to run if this stack's `gateway` container is not up
 (set `BASE_URL` to test another gateway).
 
 ## CI

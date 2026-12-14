@@ -58,24 +58,35 @@ else
   echo "skip web served on / (web profile not running; S1-10)"
 fi
 
-# S2-09: Prometheus scrapes the api. Its first scrape can take one interval (15 s) after start.
+# S3-02: the fan-out worker is up and consuming (its healthcheck pings it through the broker).
+if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q worker 2>/dev/null)" 2>/dev/null)" == healthy ]]; then
+  echo "ok   fan-out worker healthy"
+else
+  echo "FAIL fan-out worker is not healthy (docker compose logs worker)"; fails=$((fails + 1))
+fi
+
+# S2-09: Prometheus scrapes the api and the worker. Its first scrape can take one interval (15 s) after start.
 if grep -qx prometheus <<<"$(docker compose ps --services --status running 2>/dev/null)"; then
   if [[ -z "${PROMETHEUS_PORT:-}" && -f .env ]]; then
     PROMETHEUS_PORT="$(sed -n 's/^PROMETHEUS_PORT=//p' .env)"
   fi
   PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:${PROMETHEUS_PORT:-9090}}"
-  api_target=""
-  for _ in $(seq 1 30); do
-    api_target="$(curl -s "$PROMETHEUS_URL/api/v1/targets?scrapePool=api&state=active")"
-    grep -q '"health":"up"' <<<"$api_target" && break
-    sleep 1
-  done
-  if grep -q '"health":"up"' <<<"$api_target"; then
-    echo "ok   prometheus scrapes the api (target up)"
-  else
-    echo "FAIL prometheus scrapes the api: target not up after 30 s ($PROMETHEUS_URL/targets)"
-    fails=$((fails + 1))
-  fi
+  target_up() { # job; S2-09 api, S3-02 worker
+    local job=$1 target=""
+    for _ in $(seq 1 30); do
+      target="$(curl -s "$PROMETHEUS_URL/api/v1/targets?scrapePool=$job&state=active")"
+      grep -q '"health":"up"' <<<"$target" && break
+      sleep 1
+    done
+    if grep -q '"health":"up"' <<<"$target"; then
+      echo "ok   prometheus scrapes the $job (target up)"
+    else
+      echo "FAIL prometheus scrapes the $job: target not up after 30 s ($PROMETHEUS_URL/targets)"
+      fails=$((fails + 1))
+    fi
+  }
+  target_up api
+  target_up worker
 else
   echo "FAIL prometheus container is not running"; fails=$((fails + 1))
 fi

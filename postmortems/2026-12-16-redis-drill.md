@@ -1,33 +1,40 @@
-# Post-mortem: Redis outage drill, Sprint 2 demo
+# Post-mortem (draft): Redis outage drill, Sprint 2 demo
 
 | | |
 | --- | --- |
 | Date | 2026-12-16 (Sprint 2 demo) |
 | Type | **Planned drill**, not a real incident |
-| Duration | Redis down 60 s; sign-in back to normal about 10 s later |
-| Severity | Sign-in unavailable (all users), no data lost |
+| Expected duration | Redis down 60 s; sign-in back to normal about 10 s later |
+| Expected severity | Sign-in unavailable (all users), no data lost |
 | Runbook | [runbooks/redis-down.md](../runbooks/redis-down.md) |
-| Status | Written from the tested scenario of #19. The times are relative (T+); replace them with the real clock times after the demo. |
+| Status | **Draft, pre-written from the tested scenario of #19.** The drill has not happened yet: everything below is what we expect, in the future tense. After the demo, replace the relative times (T+) with the real clock times, add the screenshots and rewrite it in the past tense (action item 7). |
 
-Blameless: this describes what the system and the team did, not who did it.
+Blameless: this describes what the system and the team do, not who does it.
+
+## Before the drill
+
+- Run the stack with a **web build that includes horizon-web #49**. Without it, reloading a signed-in
+  page while Redis is down can send the user to `/login`, although Redis keeps the sessions.
+- Start `bash scripts/demo-traffic.sh 300` in a second terminal so the graphs move.
 
 ## Summary
 
-We stopped Redis on purpose for 60 s while `scripts/demo-traffic.sh` sent steady sign-in traffic
-through the gateway. Sign-in and every session check answered `503` with `Retry-After: 5`. Nothing
-answered 500, and no unchecked token was accepted. The outage showed on `/health/ready` and on the
-Grafana dashboard within seconds. When Redis started again it reloaded its append-only file, so
-nobody was signed out, and the api recovered without a restart.
+We will stop Redis on purpose for 60 s while `scripts/demo-traffic.sh` sends steady sign-in traffic
+through the gateway. We expect sign-in and every session check to answer `503` with `Retry-After: 5`,
+nothing to answer 500, and no unchecked token to be accepted. The outage should show on
+`/health/ready` and on the Grafana dashboard within seconds. When Redis starts again it reloads its
+append-only file, so nobody should be signed out, and the api should recover without a restart.
 
-## Impact
+## Expected impact
 
-- **Users:** for about 70 s nobody could sign in or refresh a session. The web app showed
-  "Sign-in failed. Please try again." instead of a blank page.
+- **Users:** for about 70 s nobody can sign in or refresh a session. The sign-in page shows
+  "Sign-in failed. Please try again."; a signed-in page shows "Horizon is not available right now."
+  with Try again and stays signed in (web #49).
 - **Data:** none lost. Sessions are persisted (AOF on the `redis-data` volume).
 - **Not affected:** MongoDB, the web app itself, the gateway, Prometheus and Grafana. Pages that
-  need no session check went on working.
+  need no session check keep working.
 
-## Timeline (relative to the stop)
+## Expected timeline (relative to the stop)
 
 | Time | Event |
 | --- | --- |
@@ -42,19 +49,19 @@ nobody was signed out, and the api recovered without a restart.
 
 ## Detection
 
-- **What worked:** three independent signals within 15 s:
+- **What we expect to work:** three independent signals within 15 s:
   - `/health/ready`, which names the failed dependency;
   - the dashboard's 5xx and availability panels;
   - the api's WARNING logs, one per refused request.
-- **What is missing:** no alert. Someone had to be watching the dashboard. On a real night,
-  nobody would have known until a user complained.
+- **What is missing:** no alert. Someone has to watch the dashboard. On a real night, nobody would
+  know until a user complained.
 
 ## Response and recovery
 
-- Recovery was starting Redis, nothing else, as the runbook says.
-- The api's client reconnects on the next request, so restarting the api was not needed. Doing it
-  would have added risk for no gain.
-- The fail-closed design held: a session that can't be checked is refused (503), never trusted.
+- Recovery is starting Redis, nothing else, as the runbook says.
+- The api's client reconnects on the next request, so restarting the api is not needed. Doing it
+  would add risk for no gain.
+- The fail-closed design should hold: a session that can't be checked is refused (503), never trusted.
 
 ## Error budget (sign-in SLO, 99.5 % non-5xx)
 
@@ -62,38 +69,39 @@ nobody was signed out, and the api recovered without a restart.
   That is about 0.002 % of requests (at constant traffic), or **about 0.5 % of the monthly error
   budget**. The budget allows roughly 3.6 hours of full outage per 30 days.
 - **On the demo dashboard** (time range "last 15 minutes"): 60 s down out of 900 s is about 6.7 %
-  errors, 13 times the 0.5 % allowed, so "Error budget left, sign-in" shows **0**. That is expected:
-  the panel measures over the selected range, not 30 days. On the slide we call it "budget used
-  during this demo".
+  errors, 13 times the 0.5 % allowed, so "Error budget left, sign-in" will show **0**. That is
+  expected: the panel measures over the selected range, not 30 days. On the slide we call it
+  "budget used during this demo".
 
-## What went well
+## What we expect to go well
 
 - 503 with `Retry-After`, never 500. Our availability SLI counts the outage, and a client knows it
   may retry.
-- Sessions survived the restart: the AOF works.
-- No human step was needed beyond starting Redis.
+- Sessions survive the restart: the AOF works, and with web #49 the UI keeps them too (tested by
+  Nesrine on the local stack, see #21).
+- No human step is needed beyond starting Redis.
 - The readiness check names the broken dependency.
 
-## What went less well
+## Known weak points
 
-- **No alert:** detection depended on watching the dashboard.
-- **The drill script has no safety net:** interrupting `demo-failure.sh` (Ctrl+C) after the stop
-  would leave Redis down. A `trap` that starts it again was suggested on #19.
+- **No alert:** detection depends on watching the dashboard.
 - **The api is marked `unhealthy` for a dependency outage.** In Compose nothing acts on it. In
   Kubernetes, the same check as a **liveness** probe would restart healthy pods in a loop. Only the
   readiness probe should read `/health/ready`; liveness should read `/health`.
 - **The sign-in error is generic:** "Sign-in failed" doesn't say it is temporary, though the api
   sends `Retry-After`.
 - **Redis is a single point of failure for sign-in.** There is no replica.
+- Fixed before the drill: interrupting `demo-failure.sh` (Ctrl+C) could leave Redis down; it now
+  has a `trap` that always starts the service again (#19).
 
 ## Action items
 
 | # | Action | Owner | When |
 | --- | --- | --- | --- |
-| 1 | `trap` in `scripts/demo-failure.sh` so Redis always restarts | author of #19 | before the demo |
+| 1 | `trap` in `scripts/demo-failure.sh` so Redis always restarts | Kais | **Done** (#19) |
 | 2 | Replay the drill once the Celery worker (#18) is merged: it also depends on Redis | team | after #18 |
 | 3 | Error-budget burn alert for sign-in (Sloth, from `slo/sign-in.yml`) | to agree at the Sprint 2 retrospective | Sprint 5 |
 | 4 | Kubernetes probes: readiness `/health/ready`, liveness `/health` | to agree at the retrospective | Sprint 5 (Helm) |
-| 5 | Web: on a 503 at sign-in, say it is temporary and retry after `Retry-After` | to agree at the retrospective | Sprint 3 |
+| 5 | Web: a signed-in page keeps the session on a 503 (horizon-web #49); the sign-in page still says "Sign-in failed" and should say it is temporary and retry after `Retry-After` | Nesrine (#49); sign-in message to agree at the retrospective | #49 before the demo; sign-in message Sprint 3 |
 | 6 | Decide whether the demo cluster needs a Redis replica (Sentinel) or accepts the single instance | to agree at the retrospective | Sprint 5 |
-| 7 | Update this post-mortem with the real times and screenshots after the demo | Mohamed Amine | 2026-12-16 |
+| 7 | After the demo: real times, screenshots, past tense, and remove "draft" from the title | Mohamed Amine | 2026-12-16 |

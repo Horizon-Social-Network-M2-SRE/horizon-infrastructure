@@ -1,4 +1,5 @@
-# Horizon local stack (S1-09): gateway -> web + api, MongoDB, Redis; Prometheus (S2-09).
+# Horizon local stack (S1-09): gateway -> web + api, MongoDB, Redis; Prometheus (S2-09);
+# the Celery worker that runs the feed fan-out (S3-02).
 # Usage: make up | make up-local | make test   (or: bash scripts/stack.sh <command>)
 #
 # The browser only talks to the gateway (http://localhost:8080), like the Traefik ingress in
@@ -12,6 +13,17 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
   restart: unless-stopped
+
+# Settings the api and the worker share: the same MongoDB, Redis (also the Celery broker) and the
+# JWT secret that the settings of the backend image require.
+x-backend-env: &backend-env
+  MONGODB_URI: mongodb://mongo:27017
+  MONGODB_DB: horizon
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set - run 'make env'}
+  # celery: the api queues each new post for the worker (decision 2). inline: the api runs the
+  # fan-out itself, the agreed fallback (set FANOUT_MODE=inline in .env).
+  FANOUT_MODE: ${FANOUT_MODE:-celery}
 
 services:
   mongo:
@@ -45,10 +57,7 @@ services:
     tmpfs:
       - /tmp
     environment:
-      MONGODB_URI: mongodb://mongo:27017
-      MONGODB_DB: horizon
-      REDIS_URL: redis://redis:6379/0
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set - run 'make env'}
+      <<: *backend-env
       # The browser sees the api under /api, so the refresh cookie path must include it.
       REFRESH_COOKIE_PATH: /api/auth
       # Trust X-Forwarded-* from the gateway (the api has no host port, only the gateway reaches it).
@@ -74,6 +83,31 @@ services:
       timeout: 3s
       retries: 20
       start_period: 5s
+
+  # Feed fan-out (S3-02): writes each new post into the Redis feeds of its author and connections.
+  # Same image as the api. One task at a time (--pool solo); scale with replicas, not pools.
+  # No host port: Prometheus scrapes its metrics on worker:9101.
+  worker:
+    <<: *hardening
+    image: ${API_IMAGE:-ghcr.io/horizon-social-network-m2-sre/horizon-backend:main}
+    command: ["celery", "-A", "app.worker", "worker", "--pool", "solo", "--loglevel", "INFO"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      <<: *backend-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once this worker answers a ping through the broker, so it is consuming tasks.
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping --destination celery@$$HOSTNAME --timeout 5 >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 10s
 
   web:
     <<: *hardening

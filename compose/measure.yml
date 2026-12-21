@@ -1,0 +1,7 @@
+# Override for scripts/measure-delivery.sh (S3-06): lifts the rate limits (S3-10) so one script can
+# register and sign in a crowd of users from one IP and post fast. Never use it for anything else.
+services:
+  api:
+    environment:
+      RATE_LIMIT_AUTH_PER_WINDOW: "100000"
+      RATE_LIMIT_POSTS_PER_WINDOW: "100000"

@@ -12,8 +12,10 @@ for the demo cluster.
 
 Window: 30 days. The SLIs read the api's `http_requests_total` and `http_request_duration_seconds`
 (prometheus-fastapi-instrumentator, labels `handler`, `method`, `status`). Only 5xx counts against
-availability: a refused login (401) is a correct answer. The feed file also holds, commented, the
-headline SLO "a post reaches a connection's feed in under 2 s", which needs a delivery metric in S3.
+availability: a refused login (401) is a correct answer. The feed file also holds the
+headline SLO `feed-freshness` (99 %): "a post reaches a connection's feed in under 2 s". Its SLI is the
+api's histogram `feed_delivery_seconds` (S3-05: post saved to the push on `/ws`, one observation per
+open socket, `le="2.0"` is the threshold), so it counts connected, online readers only.
 
 Check the specs, and see the rules Sloth would generate:
 

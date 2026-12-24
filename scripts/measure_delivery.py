@@ -10,9 +10,20 @@ The client-side delay is the event's ``createdAt`` (set by the api when the post
 moment the reader receives it, through the gateway: it includes the Redis publish, the hub and the
 network, not the time the POST itself takes. It compares two clocks of the same machine.
 
+Each run signs up READERS + 1 new users (21 by default) and never deletes them: fine on a local
+stack, but do not point it at a shared environment.
+
+Needs Python 3.11 or later (datetime.UTC, built-in TimeoutError from asyncio.wait_for, a trailing
+"Z" in fromisoformat); it stops with a clear message on an older Python.
+
     pip install websockets
     python scripts/measure_delivery.py --base http://localhost:8080 --readers 20 --posts 30
 """
+
+import sys
+
+if sys.version_info < (3, 11):  # noqa: UP036 - say why, instead of an ImportError below
+    raise SystemExit("measure_delivery.py needs Python 3.11 or later")
 
 import argparse
 import asyncio
@@ -131,12 +142,15 @@ async def main(args):
     except TimeoutError:
         pass
 
-    delays = [
-        max(delay, 0.0)
-        for socket_seen in seen
-        for pid, delay in socket_seen
-        if pid in posted
-    ]
+    raw = [delay for socket_seen in seen for pid, delay in socket_seen if pid in posted]
+    negative = [delay for delay in raw if delay < 0]
+    if negative:
+        # A delay below zero is a clock gap between the api and this script, not a fast delivery.
+        print(
+            f"warning: {len(negative)} negative delays (min {min(negative):.3f}s): the api and this "
+            "machine disagree on the time; client-side numbers are counted as 0 and understate the delay"
+        )
+    delays = [max(delay, 0.0) for delay in raw]
     expected = args.readers * args.posts
     print(f"deliveries: {len(delays)} / {expected} expected")
     if not delays:

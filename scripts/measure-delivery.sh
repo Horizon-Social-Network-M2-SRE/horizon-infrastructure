@@ -3,7 +3,8 @@
 #   bash scripts/measure-delivery.sh [readers] [posts]     (defaults: 20 readers, 30 posts)
 # Starts the stack from the local checkouts (worker in celery mode, rate limits lifted by
 # compose/measure.yml), runs scripts/measure_delivery.py, then reads the p95 of
-# feed_delivery_seconds in Prometheus. Needs: docker, python with `pip install websockets`, curl.
+# feed_delivery_seconds in Prometheus. Needs: docker, python 3.11+ with `pip install websockets`, curl.
+# Each run leaves READERS + 1 test users in the database (see measure_delivery.py).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

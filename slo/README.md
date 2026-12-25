@@ -24,6 +24,17 @@ docker run --rm -v "$PWD/slo:/slo:ro" ghcr.io/slok/sloth:latest validate -i /slo
 docker run --rm -v "$PWD/slo:/slo:ro" ghcr.io/slok/sloth:latest generate -i /slo/sign-in.yml
 ```
 
+Check the generated rules with promtool (the Prometheus image has it):
+
+```bash
+docker run --rm -v "$PWD/slo:/slo:ro" ghcr.io/slok/sloth:latest generate -i /slo/feed.yml > /tmp/feed-rules.yml
+docker run --rm -v /tmp:/r:ro --entrypoint promtool prom/prometheus:v3.17.0 check rules /r/feed-rules.yml
+```
+
+Result on 2026-12-23 (Sloth `latest`, Prometheus v3.17.0): `validate` succeeds on the 3 specs; the rules generated
+from `sign-in.yml` (30 rules), `posting.yml` (30) and `feed.yml` (45, including `feed-freshness`) pass
+`promtool check rules`.
+
 Try an SLI on the local stack (`make up`, then http://localhost:9090), for example:
 
 ```promql

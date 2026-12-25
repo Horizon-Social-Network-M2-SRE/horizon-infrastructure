@@ -120,6 +120,22 @@ prefix stripping, `/metrics`, a protected route returning 401, login rejecting a
 `/` once the web app runs, the fan-out worker being healthy, and the Prometheus `api` and `worker` targets being up. It refuses to run if this stack's `gateway` container is not up
 (set `BASE_URL` to test another gateway).
 
+## Kubernetes notes for the Helm chart (Sprint 4)
+
+The chart does not exist yet. Settings the chart must carry over from this Compose stack:
+
+- **`FORWARDED_ALLOW_IPS` on the api.** The api runs behind a proxy (Traefik here, the Istio ingress gateway or the
+  Traefik Ingress on the cluster). Uvicorn only reads `X-Forwarded-For` from the addresses listed in
+  `FORWARDED_ALLOW_IPS`; otherwise `request.client.host` is the proxy, and the per-IP rate limit on register and login
+  (S3-10) counts every user as one client. Compose sets it to `*` because the api has no host port and only the
+  gateway reaches it. On Kubernetes, do not copy `*` blindly: any pod that can reach the api could then send a forged
+  `X-Forwarded-For` and dodge the limit. Set it to the address range of the ingress or gateway pods, or keep `*` and
+  add a NetworkPolicy that lets only the ingress reach the api. Expose it as a chart value (`api.forwardedAllowIps`).
+- The refresh cookie path (`REFRESH_COOKIE_PATH=/api/auth`) and the `/api` prefix strip must match the Ingress
+  routes, as in `compose/traefik/dynamic.yml`.
+- `FANOUT_MODE=celery` needs the worker Deployment and Redis as the broker.
+- `RATE_LIMIT_*` values stay at their defaults on the cluster; `compose/measure.yml` lifts them for measurements only.
+
 ## Operations: runbooks and post-mortems
 
 What to do when something breaks on the stack, and what we learned when it did.

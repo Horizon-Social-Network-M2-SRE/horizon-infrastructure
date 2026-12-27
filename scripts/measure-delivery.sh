@@ -3,7 +3,9 @@
 #   bash scripts/measure-delivery.sh [readers] [posts]     (defaults: 20 readers, 30 posts)
 # Starts the stack from the local checkouts (worker in celery mode, rate limits lifted by
 # compose/measure.yml), runs scripts/measure_delivery.py, then reads the p95 of
-# feed_delivery_seconds in Prometheus. Needs: docker, python 3.11+ with `pip install websockets`, curl.
+# feed_delivery_seconds in Prometheus. When it ends, also on a failure, the api is recreated without
+# that override, so the rate limits are back (this resets the api's own metric counters).
+# Needs: docker, python 3.11+ with `pip install websockets`, curl.
 # Each run leaves READERS + 1 test users in the database (see measure_delivery.py).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +15,14 @@ POSTS="${2:-30}"
 FILES=(-f docker-compose.yml -f docker-compose.build.yml -f compose/measure.yml)
 
 bash scripts/stack.sh env
+
+restore_api() {
+  echo "putting the api back with the default rate limits..."
+  docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait api ||
+    echo "WARNING: the rate limits may still be lifted; run: bash scripts/stack.sh up-local" >&2
+}
+trap restore_api EXIT
+
 docker compose "${FILES[@]}" up -d --build --wait
 
 # NAME=value in the environment wins over the one in .env (GATEWAY_PORT=18080 bash scripts/...).

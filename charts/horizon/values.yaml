@@ -59,6 +59,8 @@ worker:
 
 web:
   replicas: 1
+  # Same wait as the api: without it a rollout answers 502 while Traefik still routes to the old pod (S4-10).
+  preStopSeconds: 5
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { memory: 384Mi }

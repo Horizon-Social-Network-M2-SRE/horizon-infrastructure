@@ -3,6 +3,7 @@
 #   API_IMAGE=repo:tag WEB_IMAGE=repo:tag bash scripts/kind-deploy.sh up
 #                                       create the cluster, load the two local images, install the chart
 #   bash scripts/kind-deploy.sh test    sign-in and feed smoke test through the Ingress
+#   bash scripts/kind-deploy.sh rollout restart api, worker and web under traffic, no request may fail
 #   bash scripts/kind-deploy.sh logs    state and logs of the release, for a failed run
 #   bash scripts/kind-deploy.sh down    delete the cluster
 # Optional: CLUSTER (horizon-ci), INGRESS_PORT (8180).
@@ -53,7 +54,8 @@ logs() {
 case "${1:-help}" in
   up) up ;;
   test) bash scripts/k8s-smoke-test.sh "http://localhost:$INGRESS_PORT" "$NAMESPACE" ;;
+  rollout) bash scripts/k8s-rollout-check.sh "http://localhost:$INGRESS_PORT" "$NAMESPACE" ;;
   logs) logs ;;
   down) kind delete cluster --name "$CLUSTER"; rm -f "$KUBECONFIG" ;;
-  *) sed -n '2,8p' "$0" ;;
+  *) sed -n '2,9p' "$0" ;;
 esac

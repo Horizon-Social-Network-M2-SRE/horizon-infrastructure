@@ -19,11 +19,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
       - name: helm lint
-        run: helm lint --strict charts/horizon
+        run: |
+          helm lint --strict charts/horizon
+          helm lint --strict charts/horizon --set monitoring.enabled=true --set mesh.enabled=true
       - name: Render and validate against the Kubernetes schemas
-        # The Traefik Middleware is a CRD without a schema in the catalogue: skipped by kind, so a failed
-        # schema download cannot fail the job.
+        # CRDs without a schema in the catalogue (Traefik Middleware; ServiceMonitor, PodMonitor and
+        # PeerAuthentication with everything on): skipped by kind, so a failed download cannot fail the job.
         run: |
           helm template horizon charts/horizon --namespace horizon > rendered.yaml
+          # Everything on: monitoring (S4-09) and the Istio mesh (S4-12)
+          helm template horizon charts/horizon --namespace horizon \
+            --set monitoring.enabled=true --set mesh.enabled=true > rendered-all.yaml
           docker run --rm -v "$PWD:/w:ro" ghcr.io/yannh/kubeconform:v0.6.7 \
-            -strict -skip Middleware -summary /w/rendered.yaml
+            -strict -skip Middleware,ServiceMonitor,PodMonitor,PeerAuthentication \
+            -summary /w/rendered.yaml /w/rendered-all.yaml

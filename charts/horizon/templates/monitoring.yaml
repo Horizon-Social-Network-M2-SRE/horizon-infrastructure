@@ -4,9 +4,10 @@
 {{- if .Values.mesh.enabled }}
 # In the mesh the api port only takes mTLS: read the metrics the sidecar merges (app + Envoy, so
 # istio_requests_total too) on :15020, plain HTTP, still as job="api" and job="worker".
+# web too (job="web"): its sidecar reports the Istio metrics of the traffic to the web pages.
 # The sidecar does not declare 15020 as a container port, so select the app's port and move the
 # address to the sidecar.
-{{- range $name, $port := dict "api" "http" "worker" "metrics" }}
+{{- range $name, $port := dict "api" "http" "web" "http" "worker" "metrics" }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:

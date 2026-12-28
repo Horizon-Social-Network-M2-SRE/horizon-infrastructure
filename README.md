@@ -223,7 +223,9 @@ them Traefik's sidecar does not recognise the Service, passes the request throug
 and the api and web reset it (503 `upstream connect error ... connection termination`).
 With monitoring on, Prometheus scrapes the metrics the sidecar merges on port 15020 (the app's
 own plus `istio_requests_total` and `istio_request_duration_milliseconds`), still as `job="api"`
-and `job="worker"`. The NetworkPolicy lets the `monitoring` namespace reach that port.
+and `job="worker"`, plus `job="web"` for the traffic to the web pages. The NetworkPolicy lets the
+`monitoring` namespace reach that port. The "Service mesh" row of "Horizon: platform (Kubernetes)"
+shows the share of requests in mTLS, requests between services and the mesh p95 latency.
 
 Measured on kind: about 30 MiB and 2 to 3 mCPU per sidecar at demo traffic, 40 MiB for istiod;
 GET /feed p95 unchanged (47.5 ms); the failure drill (S4-11) gives the same results in the mesh.

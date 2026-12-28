@@ -61,6 +61,13 @@ and the gateway. It reads the same series as the SLO drafts in `slo/`. Viewing n
 `admin` with `GRAFANA_ADMIN_PASSWORD` (default `horizon-local`, local use only). If 3001 is taken,
 set `GRAFANA_PORT` in `.env`.
 
+The "Feed: reads, fan-out and delivery" row covers the feed journey (S3): feed reads served from Redis
+or rebuilt from MongoDB (`feed_read_total`), GET /feed p95 against the 500 ms of `slo/feed.yml`, the
+share of feed pages under 500 ms and of live deliveries under 2 s (objectives 95 % and 99 %), fan-out
+runs by result (`gave_up` in red: a post that missed its feeds after every retry), fan-out duration, feeds written
+per post, and post-to-feed delivery p95 against 2 s (`feed_delivery_seconds`). The fan-out series are
+summed over the api and the worker, so they read the same in `inline` and `celery` mode.
+
 Two scripts make the graphs move for a demo:
 
 ```bash

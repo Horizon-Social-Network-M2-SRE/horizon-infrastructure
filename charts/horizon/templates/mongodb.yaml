@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-mongodb
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  clusterIP: None  # headless: the StatefulSet's stable network identity
+  selector: {{- include "horizon.selector" (list . "mongodb") | nindent 4 }}
+  ports:
+    - name: mongodb
+      port: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-mongodb
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-mongodb
+  replicas: 1
+  selector:
+    matchLabels: {{- include "horizon.selector" (list . "mongodb") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "horizon.selector" (list . "mongodb") | nindent 8 }}
+        app.kubernetes.io/part-of: horizon
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999  # the mongodb user of the official image
+        fsGroup: 999
+      containers:
+        - name: mongodb
+          image: {{ .Values.mongodb.image }}
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          readinessProbe:
+            exec:
+              command: [mongosh, --quiet, --eval, "db.runCommand({ ping: 1 }).ok"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: mongodb
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources: {{- toYaml .Values.mongodb.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.mongodb.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mongodb.storage }}

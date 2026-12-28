@@ -1,0 +1,5 @@
+Horizon {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in {{ .Release.Namespace }}.
+
+Wait for the pods:  kubectl -n {{ .Release.Namespace }} get pods -w
+Through the Ingress: / is the web app, /api/health the api, /ws the live feed.
+Smoke test:         bash scripts/k8s-smoke-test.sh <url of the Ingress>

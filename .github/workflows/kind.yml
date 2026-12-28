@@ -1,0 +1,70 @@
+name: kind
+
+# S4-07: the Helm chart installed on a throwaway kind cluster, with the images of backend and web main,
+# then a sign-in and feed smoke test through the Ingress.
+on:
+  pull_request:  # every base branch, so stacked chart pull requests are deployed too
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: kind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Chart deploys to kind and smoke test passes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: horizon-infrastructure
+      - uses: actions/checkout@v4
+        with:
+          repository: Horizon-Social-Network-M2-SRE/horizon-backend
+          ref: main
+          path: horizon-backend
+      - uses: actions/checkout@v4
+        with:
+          repository: Horizon-Social-Network-M2-SRE/horizon-web
+          ref: main
+          path: horizon-web
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Get the images tagged with the commits of main
+        # sha-<commit> is what backend and web push to GHCR. A package this repository may not read, or
+        # a commit whose image is not pushed yet, is built from the same commit under the same tag.
+        run: |
+          image() { # name variable
+            local tag ref
+            tag="sha-$(git -C "horizon-$1" rev-parse HEAD)"
+            ref="ghcr.io/horizon-social-network-m2-sre/horizon-$1:$tag"
+            if docker pull --quiet "$ref"; then
+              echo "- $1: \`$tag\` pulled from GHCR" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::horizon-$1:$tag cannot be pulled from GHCR, built from source instead"
+              docker build --quiet --tag "$ref" "horizon-$1"
+              echo "- $1: \`$tag\` built from source" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "$2=$ref" >> "$GITHUB_ENV"
+          }
+          image backend API_IMAGE
+          image web WEB_IMAGE
+      - name: Create the cluster and install the chart
+        working-directory: horizon-infrastructure
+        run: bash scripts/kind-deploy.sh up
+      - name: Sign-in and feed smoke test
+        working-directory: horizon-infrastructure
+        run: bash scripts/kind-deploy.sh test
+      - name: State and logs on failure
+        if: failure()
+        working-directory: horizon-infrastructure
+        run: bash scripts/kind-deploy.sh logs

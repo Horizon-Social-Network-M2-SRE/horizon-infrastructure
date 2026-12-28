@@ -196,6 +196,39 @@ every `charts/horizon/dashboards/*.json` becomes a ConfigMap the Grafana sidecar
 targets per workload (volume use needs a storage driver that reports kubelet volume stats; kind's
 local-path does not). Alertmanager stays off until S5-03.
 
+### Service mesh: Istio (S4-12)
+
+[ADR 0002](https://github.com/Horizon-Social-Network-M2-SRE/horizon-documentation/blob/main/docs/adr/0002-istio-service-mesh.md):
+istiod only (minimal profile), sidecars on web, api and worker, **mTLS STRICT** between them,
+MongoDB and Redis outside the mesh, Traefik stays the ingress.
+
+```bash
+# Istio 1.32: the charts come in the release archive (the Helm repo index is empty and the old
+# gcr.io chart registry is gone, Dec 2026); the images come from docker.io/istio.
+gh release download 1.32.2 -R istio/istio -p 'istio-1.32.2-linux-amd64.tar.gz*'
+sha256sum -c istio-1.32.2-linux-amd64.tar.gz.sha256 && tar xzf istio-1.32.2-linux-amd64.tar.gz
+C=istio-1.32.2/manifests/charts
+helm upgrade --install istio-base $C/base -n istio-system --create-namespace --wait
+helm upgrade --install istiod $C/istio-control/istio-discovery -n istio-system -f k8s/istio/istiod.values.yaml --wait
+# Traefik gets a sidecar for its outbound traffic, so it talks mTLS to web and api
+helm upgrade traefik traefik/traefik -n traefik --reuse-values -f k8s/istio/traefik-sidecar.values.yaml
+helm upgrade --install horizon charts/horizon -n horizon --set mesh.enabled=true ...   # existing release: --reset-then-reuse-values
+istio-1.32.2/bin/istioctl x describe pod <api pod> -n horizon   # "Workload mTLS mode: STRICT"
+```
+
+With `mesh.enabled=true` the chart labels the web, api and worker pods for injection (MongoDB and
+Redis explicitly not) and adds a `PeerAuthentication` in STRICT mode. Two Traefik annotations on
+the web and api Services make Traefik send to the Service address with that address as Host. Without
+them Traefik's sidecar does not recognise the Service, passes the request through in plain text,
+and the api and web reset it (503 `upstream connect error ... connection termination`).
+With monitoring on, Prometheus scrapes the metrics the sidecar merges on port 15020 (the app's
+own plus `istio_requests_total` and `istio_request_duration_milliseconds`), still as `job="api"`
+and `job="worker"`. The NetworkPolicy lets the `monitoring` namespace reach that port.
+
+Measured on kind: about 30 MiB and 2 to 3 mCPU per sidecar at demo traffic, 40 MiB for istiod;
+GET /feed p95 unchanged (47.5 ms); the failure drill (S4-11) gives the same results in the mesh.
+A pod without a sidecar cannot call the api any more (connection reset).
+
 ## Operations: runbooks and post-mortems
 
 What to do when something breaks on the stack, and what we learned when it did.

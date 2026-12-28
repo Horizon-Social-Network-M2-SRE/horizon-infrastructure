@@ -1,0 +1,16 @@
+# Istio control plane for the single-node demo cluster (S4-12, ADR 0002): the "minimal profile" is
+# istio/base + istiod only, no Istio gateways (Traefik stays the ingress). Install: README, "Service mesh".
+pilot:
+  autoscaleEnabled: false
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+global:
+  proxy:
+    # Measured on kind (S4-12): ~30 MiB and ~2-3 mCPU per sidecar at demo traffic.
+    resources:
+      requests: {cpu: 10m, memory: 48Mi}
+      limits: {cpu: 500m, memory: 192Mi}
+meshConfig:
+  # Envoy access logs on stdout: the first thing to read when the mesh answers 503.
+  accessLogFile: /dev/stdout

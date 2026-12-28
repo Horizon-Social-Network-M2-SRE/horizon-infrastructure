@@ -155,8 +155,18 @@ helm upgrade --install horizon charts/horizon -n horizon \
 bash scripts/k8s-smoke-test.sh https://<host> horizon
 ```
 
-On a local kind cluster, load locally built images instead of the pull secret
-(`kind load docker-image ...`, then `--set images.api.repository=... --set images.pullPolicy=Never`).
+On a local kind cluster, one script does all of it with locally built images, on a cluster and a
+kubeconfig of its own (your current `kubectl` context is not touched):
+
+```bash
+API_IMAGE=horizon-backend:local WEB_IMAGE=horizon-web:local bash scripts/kind-deploy.sh up
+bash scripts/kind-deploy.sh test    # sign-in and feed smoke test on http://localhost:8180
+bash scripts/kind-deploy.sh down    # deletes the cluster
+```
+
+CI runs the same script on every pull request (`kind.yml`, S4-07) with the images of backend and web
+`main`, tagged `sha-<commit>`: pulled from GHCR when this repository may read them, built from that
+commit otherwise (the job summary says which).
 
 Settings carried over from Compose, and why:
 

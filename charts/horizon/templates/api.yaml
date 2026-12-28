@@ -5,6 +5,9 @@ metadata:
   labels:
     {{- include "horizon.labels" . | nindent 4 }}
     app.kubernetes.io/name: api  # what the ServiceMonitor selects (S4-09)
+  {{- if .Values.mesh.enabled }}
+  {{- include "horizon.meshService" . | nindent 2 }}
+  {{- end }}
 spec:
   selector: {{- include "horizon.selector" (list . "api") | nindent 4 }}
   ports:
@@ -26,9 +29,15 @@ spec:
       labels:
         {{- include "horizon.selector" (list . "api") | nindent 8 }}
         app.kubernetes.io/part-of: horizon
+        {{- if .Values.mesh.enabled }}
+        {{- include "horizon.meshLabel" (list . true) | nindent 8 }}
+        {{- end }}
       annotations:
         # Roll the pods when the secret changes.
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.mesh.enabled }}
+        {{- include "horizon.meshMetrics" (list . 8000) | nindent 8 }}
+        {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ .Values.api.terminationGracePeriodSeconds }}
       {{- with .Values.imagePullSecrets }}

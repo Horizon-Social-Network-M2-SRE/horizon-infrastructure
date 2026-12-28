@@ -43,3 +43,32 @@ securityContext:
   capabilities:
     drop: [ALL]
 {{- end }}
+
+{{/* Istio sidecar on (web, api, worker) or off (data stores): include "horizon.meshLabel" (list . true) */}}
+{{- define "horizon.meshLabel" -}}
+{{- if (index . 0).Values.mesh.enabled }}
+sidecar.istio.io/inject: {{ index . 1 | quote }}
+{{- end }}
+{{- end }}
+
+{{/* In the mesh, Prometheus reads the app metrics merged with Envoy's on the sidecar (:15020),
+outside mTLS; these annotations tell the sidecar where the app serves them. */}}
+{{- define "horizon.meshMetrics" -}}
+{{- if (index . 0).Values.mesh.enabled }}
+prometheus.io/scrape: "true"
+prometheus.io/port: {{ index . 1 | quote }}
+prometheus.io/path: /metrics
+{{- end }}
+{{- end }}
+
+{{/* Traefik in the mesh (ADR 0002): it sends to the Service IP, not the pods, and with the Service's
+address as Host (the browser's stays in X-Forwarded-Host), so its sidecar recognises the Service
+and opens mTLS. With the browser's Host the sidecar would pass the request through in plain text
+and the STRICT mTLS of the api and web would reset it (503). */}}
+{{- define "horizon.meshService" -}}
+{{- if .Values.mesh.enabled }}
+annotations:
+  traefik.ingress.kubernetes.io/service.nativelb: "true"
+  traefik.ingress.kubernetes.io/service.passhostheader: "false"
+{{- end }}
+{{- end }}

@@ -1,6 +1,33 @@
 {{- if .Values.monitoring.enabled }}
 # S4-09: Prometheus scrapes the api and the worker under the job names of the Compose stack
 # (job="api", job="worker"), so the same dashboards and SLO queries work on both.
+{{- if .Values.mesh.enabled }}
+# In the mesh the api port only takes mTLS: read the metrics the sidecar merges (app + Envoy, so
+# istio_requests_total too) on :15020, plain HTTP, still as job="api" and job="worker".
+# The sidecar does not declare 15020 as a container port, so select the app's port and move the
+# address to the sidecar.
+{{- range $name, $port := dict "api" "http" "worker" "metrics" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels: {{- include "horizon.labels" $ | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "horizon.selector" (list $ $name) | nindent 6 }}
+  podMetricsEndpoints:
+    - port: {{ $port }}
+      path: /stats/prometheus
+      interval: 15s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_ip]
+          targetLabel: __address__
+          replacement: $1:15020
+        - targetLabel: job
+          replacement: {{ $name }}
+---
+{{- end }}
+{{- else }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -31,6 +58,7 @@ spec:
       relabelings:
         - targetLabel: job
           replacement: worker
+{{- end }}
 {{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
 ---
 apiVersion: v1

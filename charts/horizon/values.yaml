@@ -92,3 +92,9 @@ monitoring:
   namespace: monitoring
   # Label the Grafana sidecar looks for on dashboard ConfigMaps (kube-prometheus-stack default).
   dashboardLabel: grafana_dashboard
+
+# S4-12, ADR 0002: Istio sidecars on web, api and worker, mTLS STRICT between them. MongoDB and Redis
+# stay outside the mesh. Needs istiod (k8s/istio) and Traefik with a sidecar (README).
+mesh:
+  enabled: false
+  mtlsMode: STRICT

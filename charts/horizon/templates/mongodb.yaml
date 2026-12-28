@@ -25,6 +25,9 @@ spec:
       labels:
         {{- include "horizon.selector" (list . "mongodb") | nindent 8 }}
         app.kubernetes.io/part-of: horizon
+        {{- if .Values.mesh.enabled }}
+        {{- include "horizon.meshLabel" (list . false) | nindent 8 }}
+        {{- end }}
     spec:
       securityContext:
         runAsNonRoot: true

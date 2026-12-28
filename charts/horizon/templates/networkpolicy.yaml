@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# Only the ingress controller (and the namespaces listed in networkPolicy.extraNamespaces) reach the
+# Only the ingress controller, Prometheus (monitoring.enabled) and networkPolicy.extraNamespaces reach the
 # api, so FORWARDED_ALLOW_IPS="*" cannot be abused by another pod to forge X-Forwarded-For (infra #27).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -12,7 +12,9 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        {{- range prepend .Values.networkPolicy.extraNamespaces .Values.ingress.controllerNamespace }}
+        {{- $namespaces := prepend .Values.networkPolicy.extraNamespaces .Values.ingress.controllerNamespace }}
+        {{- if .Values.monitoring.enabled }}{{ $namespaces = append $namespaces .Values.monitoring.namespace }}{{ end }}
+        {{- range $namespaces | uniq }}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ . }}

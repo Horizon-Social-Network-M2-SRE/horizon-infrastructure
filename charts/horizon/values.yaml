@@ -83,3 +83,12 @@ redis:
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 256Mi }
+
+# S4-09: scraped by kube-prometheus-stack (k8s/monitoring) and dashboards for its Grafana.
+# Needs the Prometheus Operator CRDs, so it is off until that stack is installed.
+monitoring:
+  enabled: false
+  # Namespace of Prometheus: let in by the api's NetworkPolicy.
+  namespace: monitoring
+  # Label the Grafana sidecar looks for on dashboard ConfigMaps (kube-prometheus-stack default).
+  dashboardLabel: grafana_dashboard

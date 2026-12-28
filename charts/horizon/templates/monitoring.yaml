@@ -1,0 +1,47 @@
+{{- if .Values.monitoring.enabled }}
+# S4-09: Prometheus scrapes the api and the worker under the job names of the Compose stack
+# (job="api", job="worker"), so the same dashboards and SLO queries work on both.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}-api
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "horizon.selector" (list . "api") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      relabelings:
+        - targetLabel: job
+          replacement: api
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "horizon.selector" (list . "worker") | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s
+      relabelings:
+        - targetLabel: job
+          replacement: worker
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Release.Name }}-dashboard-{{ base $path | trimSuffix ".json" }}
+  labels:
+    {{- include "horizon.labels" $ | nindent 4 }}
+    {{ $.Values.monitoring.dashboardLabel }}: "1"
+data:
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+{{- end }}
+{{- end }}

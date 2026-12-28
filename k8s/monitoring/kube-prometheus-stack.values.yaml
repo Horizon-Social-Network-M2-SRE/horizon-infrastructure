@@ -1,0 +1,48 @@
+# kube-prometheus-stack for Horizon (S4-09): Prometheus Operator, Prometheus, Grafana,
+# kube-state-metrics and node-exporter, in the namespace "monitoring".
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring \
+#     --create-namespace -f k8s/monitoring/kube-prometheus-stack.values.yaml \
+#     --set grafana.adminPassword=<password>
+# then the Horizon release with --set monitoring.enabled=true (ServiceMonitor, PodMonitor, dashboards).
+
+# Alert routing comes with S5-03 (Alertmanager to Discord or email).
+alertmanager:
+  enabled: false
+
+# Control-plane components a managed or kind cluster does not expose to scraping: their targets
+# would only be down forever.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Pick up the ServiceMonitor and PodMonitor of the Horizon chart, not only this release's own.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 7d
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+
+grafana:
+  # Dashboards as code: ConfigMaps labelled grafana_dashboard=1 in any namespace (the Horizon chart's).
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: false
+  defaultDashboardsTimezone: browser
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }

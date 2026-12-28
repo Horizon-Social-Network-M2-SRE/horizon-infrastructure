@@ -1,0 +1,6 @@
+apiVersion: v2
+name: horizon
+description: Horizon on Kubernetes (S4-06) - web, api, Celery worker, MongoDB and Redis behind a Traefik Ingress
+type: application
+version: 0.1.0
+appVersion: "main"

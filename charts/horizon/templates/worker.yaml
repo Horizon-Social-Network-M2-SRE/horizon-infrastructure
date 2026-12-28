@@ -1,0 +1,54 @@
+{{- if eq .Values.api.fanoutMode "celery" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels: {{- include "horizon.selector" (list . "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "horizon.selector" (list . "worker") | nindent 8 }}
+        app.kubernetes.io/part-of: horizon
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      # The worker finishes its current task on SIGTERM: no preStop needed (infra #28).
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: "{{ .Values.images.api.repository }}:{{ .Values.images.api.tag }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # One task at a time (--pool solo): scale with replicas, not pools.
+          command: [celery, -A, app.worker, worker, --pool, solo, --loglevel, INFO]
+          env:
+            {{- include "horizon.backendEnv" . | nindent 12 }}
+          ports:
+            - name: metrics
+              containerPort: 9101
+          # Ready once this worker answers a ping through the broker, so it is consuming tasks.
+          readinessProbe:
+            exec:
+              command: [sh, -c, "celery -A app.worker inspect ping --destination celery@$HOSTNAME --timeout 5 >/dev/null"]
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          {{- include "horizon.appSecurity" . | nindent 10 }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

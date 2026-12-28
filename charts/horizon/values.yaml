@@ -1,0 +1,83 @@
+# Horizon chart (S4-06). Same shape as the Compose stack: the browser only talks to the Ingress;
+# / goes to web, /api/* to the api with /api stripped, /ws to the api (WebSocket).
+
+images:
+  api:
+    repository: ghcr.io/horizon-social-network-m2-sre/horizon-backend
+    tag: main
+  web:
+    repository: ghcr.io/horizon-social-network-m2-sre/horizon-web
+    tag: main
+  pullPolicy: IfNotPresent
+# The GHCR packages are private: a docker-registry Secret in the release namespace, for example
+#   kubectl create secret docker-registry ghcr --docker-server=ghcr.io --docker-username=<user> --docker-password=<token>
+imagePullSecrets: []
+#  - name: ghcr
+
+# Public address of the app, used for the Google redirect URI.
+publicUrl: http://localhost:8080
+
+ingress:
+  enabled: true
+  className: traefik
+  host: ""  # empty: any host
+  # Namespace of the ingress controller pods: the only ones the NetworkPolicy lets reach the api.
+  controllerNamespace: traefik
+
+secrets:
+  # Signs the access tokens. Empty: generated on install and kept on every upgrade.
+  jwtSecret: ""
+  # Use a Secret you manage instead (keys JWT_SECRET, GOOGLE_CLIENT_SECRET).
+  existingSecret: ""
+  googleClientSecret: ""
+
+google:
+  clientId: ""  # Sign in with Google is off while it is empty
+
+api:
+  replicas: 1
+  # celery: the api queues each new post for the worker; inline: the api runs the fan-out itself.
+  fanoutMode: celery
+  # Uvicorn reads X-Forwarded-For only from these addresses (per-IP rate limit, S3-10). "*" is safe
+  # only because networkPolicy below lets only the ingress controller reach the api (infra #27).
+  forwardedAllowIps: "*"
+  # Kubernetes may still send traffic for a moment after SIGTERM: wait before stopping (infra #28).
+  preStopSeconds: 5
+  terminationGracePeriodSeconds: 30
+  extraEnv: {}
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+worker:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+web:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+networkPolicy:
+  enabled: true
+  # Namespaces (by name) whose pods may scrape or call the api directly, e.g. monitoring for S4-09.
+  extraNamespaces: []
+
+mongodb:
+  image: mongo:7.0
+  storage: 2Gi
+  storageClassName: ""  # empty: the cluster default
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+redis:
+  image: redis:7.4-alpine
+  storage: 1Gi
+  storageClassName: ""
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }

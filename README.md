@@ -127,21 +127,45 @@ prefix stripping, `/metrics`, a protected route returning 401, login rejecting a
 `/` once the web app runs, the fan-out worker being healthy, and the Prometheus `api` and `worker` targets being up. It refuses to run if this stack's `gateway` container is not up
 (set `BASE_URL` to test another gateway).
 
-## Kubernetes notes for the Helm chart (Sprint 4)
+## Kubernetes: the Helm chart (S4-06)
 
-The chart does not exist yet. Settings the chart must carry over from this Compose stack:
+`charts/horizon` deploys the same system as the Compose stack: web, api and the Celery worker as
+Deployments, MongoDB and Redis as StatefulSets with a volume each, and a Traefik Ingress with the
+gateway's routes (`/` to web, `/api` to the api with the prefix stripped, `/ws` to the api).
 
-- **`FORWARDED_ALLOW_IPS` on the api.** The api runs behind a proxy (Traefik here, the Istio ingress gateway or the
-  Traefik Ingress on the cluster). Uvicorn only reads `X-Forwarded-For` from the addresses listed in
-  `FORWARDED_ALLOW_IPS`; otherwise `request.client.host` is the proxy, and the per-IP rate limit on register and login
-  (S3-10) counts every user as one client. Compose sets it to `*` because the api has no host port and only the
-  gateway reaches it. On Kubernetes, do not copy `*` blindly: any pod that can reach the api could then send a forged
-  `X-Forwarded-For` and dodge the limit. Set it to the address range of the ingress or gateway pods, or keep `*` and
-  add a NetworkPolicy that lets only the ingress reach the api. Expose it as a chart value (`api.forwardedAllowIps`).
-- The refresh cookie path (`REFRESH_COOKIE_PATH=/api/auth`) and the `/api` prefix strip must match the Ingress
-  routes, as in `compose/traefik/dynamic.yml`.
-- `FANOUT_MODE=celery` needs the worker Deployment and Redis as the broker.
-- `RATE_LIMIT_*` values stay at their defaults on the cluster; `compose/measure.yml` lifts them for measurements only.
+```bash
+# Once per cluster: Traefik as the ingress controller (namespace traefik, the chart's default)
+helm repo add traefik https://traefik.github.io/charts
+helm upgrade --install traefik traefik/traefik -n traefik --create-namespace
+# The images are private on GHCR: a pull secret, then the release
+kubectl create namespace horizon
+kubectl -n horizon create secret docker-registry ghcr --docker-server=ghcr.io \
+  --docker-username=<github user> --docker-password=<token with read:packages>
+helm upgrade --install horizon charts/horizon -n horizon \
+  --set 'imagePullSecrets[0].name=ghcr' --set publicUrl=https://<host>
+bash scripts/k8s-smoke-test.sh https://<host> horizon
+```
+
+On a local kind cluster, load locally built images instead of the pull secret
+(`kind load docker-image ...`, then `--set images.api.repository=... --set images.pullPolicy=Never`).
+
+Settings carried over from Compose, and why:
+
+- **Secrets.** `JWT_SECRET` is generated on install and kept on every upgrade (a new one would sign
+  everyone out); set `secrets.jwtSecret` or `secrets.existingSecret` to manage it yourself.
+- **`api.forwardedAllowIps` (default `*`) with a NetworkPolicy.** Only pods of the ingress controller's
+  namespace (`ingress.controllerNamespace`) reach the api, so no other pod can forge `X-Forwarded-For`
+  and dodge the per-IP rate limit. Add the monitoring namespace to `networkPolicy.extraNamespaces`
+  when Prometheus scrapes the api (S4-09). The CNI must enforce NetworkPolicies (kind's does).
+- **Stopping cleanly.** The api waits `api.preStopSeconds` (5 s) before it stops, as Kubernetes may
+  still route to it for a moment after SIGTERM; the grace period stays 30 s. The worker finishes its
+  task on SIGTERM and needs no wait.
+- `REFRESH_COOKIE_PATH=/api/auth` matches the Ingress prefix; `api.fanoutMode: celery` deploys the
+  worker (`inline` leaves it out); the rate limits stay at their defaults.
+
+Probes: the api is ready only while MongoDB and Redis answer (`/health/ready`) and alive on `/health`;
+the worker is ready once it answers a Celery ping. The app containers run as uid 10001 with a
+read-only root filesystem, like in Compose.
 
 ## Operations: runbooks and post-mortems
 

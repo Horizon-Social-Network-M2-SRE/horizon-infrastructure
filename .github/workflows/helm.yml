@@ -1,0 +1,29 @@
+name: helm
+
+# The Helm chart (S4-06) lints, renders and gives valid Kubernetes objects. Installing it on a cluster
+# in CI is S4-07 (infrastructure#29).
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    name: Helm chart lints and renders valid manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: helm lint
+        run: helm lint --strict charts/horizon
+      - name: Render and validate against the Kubernetes schemas
+        # The Traefik Middleware is a CRD without a schema in the catalogue: skipped by kind, so a failed
+        # schema download cannot fail the job.
+        run: |
+          helm template horizon charts/horizon --namespace horizon > rendered.yaml
+          docker run --rm -v "$PWD:/w:ro" ghcr.io/yannh/kubeconform:v0.6.7 \
+            -strict -skip Middleware -summary /w/rendered.yaml

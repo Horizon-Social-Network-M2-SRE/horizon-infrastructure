@@ -161,6 +161,7 @@ kubeconfig of its own (your current `kubectl` context is not touched):
 ```bash
 API_IMAGE=horizon-backend:local WEB_IMAGE=horizon-web:local bash scripts/kind-deploy.sh up
 bash scripts/kind-deploy.sh test    # sign-in and feed smoke test on http://localhost:8180
+bash scripts/kind-deploy.sh rollout # restarts api, worker and web under traffic: nothing may be lost
 bash scripts/kind-deploy.sh down    # deletes the cluster
 ```
 
@@ -179,9 +180,10 @@ Settings carried over from Compose, and why:
   namespace (`ingress.controllerNamespace`) reach the api, so no other pod can forge `X-Forwarded-For`
   and dodge the per-IP rate limit. Add the monitoring namespace to `networkPolicy.extraNamespaces`
   when Prometheus scrapes the api (S4-09). The CNI must enforce NetworkPolicies (kind's does).
-- **Stopping cleanly.** The api waits `api.preStopSeconds` (5 s) before it stops, as Kubernetes may
-  still route to it for a moment after SIGTERM; the grace period stays 30 s. The worker finishes its
-  task on SIGTERM and needs no wait.
+- **Stopping cleanly.** The api and web wait `preStopSeconds` (5 s) before they stop, as Kubernetes may
+  still route to them for a moment after SIGTERM; the grace period stays 30 s. The worker finishes its
+  task on SIGTERM and needs no wait. `scripts/k8s-rollout-check.sh <url>` restarts the three under
+  traffic and fails on one lost request or post; CI runs it after the smoke test (S4-10).
 - `REFRESH_COOKIE_PATH=/api/auth` matches the Ingress prefix; `api.fanoutMode: celery` deploys the
   worker (`inline` leaves it out); the rate limits stay at their defaults.
 

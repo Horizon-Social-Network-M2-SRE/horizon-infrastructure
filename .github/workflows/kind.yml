@@ -64,6 +64,9 @@ jobs:
       - name: Sign-in and feed smoke test
         working-directory: horizon-infrastructure
         run: bash scripts/kind-deploy.sh test
+      - name: No dropped request on a rollout (S4-10)
+        working-directory: horizon-infrastructure
+        run: bash scripts/kind-deploy.sh rollout
       - name: State and logs on failure
         if: failure()
         working-directory: horizon-infrastructure

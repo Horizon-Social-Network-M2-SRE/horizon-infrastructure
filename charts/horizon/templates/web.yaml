@@ -47,6 +47,10 @@ spec:
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
+          lifecycle:
+            preStop:
+              exec:
+                command: [sleep, "{{ .Values.web.preStopSeconds }}"]
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001

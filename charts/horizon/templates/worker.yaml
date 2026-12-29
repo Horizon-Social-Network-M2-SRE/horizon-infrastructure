@@ -13,8 +13,14 @@ spec:
       labels:
         {{- include "horizon.selector" (list . "worker") | nindent 8 }}
         app.kubernetes.io/part-of: horizon
+        {{- if .Values.mesh.enabled }}
+        {{- include "horizon.meshLabel" (list . true) | nindent 8 }}
+        {{- end }}
       annotations:
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.mesh.enabled }}
+        {{- include "horizon.meshMetrics" (list . 9101) | nindent 8 }}
+        {{- end }}
     spec:
       # The worker finishes its current task on SIGTERM: no preStop needed (infra #28).
       {{- with .Values.imagePullSecrets }}

@@ -1,0 +1,8 @@
+# Traefik in the mesh (S4-12): a sidecar for its outbound traffic only, so it speaks mTLS to web and
+# api; the requests coming in from outside (NodePort/LoadBalancer) skip the sidecar.
+# helm upgrade traefik traefik/traefik -n traefik --reuse-values -f k8s/istio/traefik-sidecar.values.yaml
+deployment:
+  podLabels:
+    sidecar.istio.io/inject: "true"
+  podAnnotations:
+    traffic.sidecar.istio.io/includeInboundPorts: ""

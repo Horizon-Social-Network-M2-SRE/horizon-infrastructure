@@ -1,0 +1,15 @@
+{{- if .Values.mesh.enabled }}
+# S4-12, ADR 0002: mTLS between the pods with a sidecar (web, api, worker; Traefik has its own).
+# MongoDB and Redis have no sidecar: the sidecars talk to them in plain TCP, as before.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ .Release.Name }}-mtls
+  labels: {{- include "horizon.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: horizon
+  mtls:
+    mode: {{ .Values.mesh.mtlsMode }}
+{{- end }}

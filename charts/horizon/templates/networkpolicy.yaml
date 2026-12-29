@@ -21,4 +21,13 @@ spec:
         {{- end }}
       ports:
         - port: http
+    {{- if and .Values.mesh.enabled .Values.monitoring.enabled }}
+    # Prometheus reads the merged metrics on the sidecar (S4-12).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.monitoring.namespace }}
+      ports:
+        - port: 15020
+    {{- end }}
 {{- end }}

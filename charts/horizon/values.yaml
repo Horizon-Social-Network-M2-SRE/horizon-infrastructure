@@ -8,7 +8,9 @@ images:
   web:
     repository: ghcr.io/horizon-social-network-m2-sre/horizon-web
     tag: main
-  pullPolicy: IfNotPresent
+  # Always while the tag is the moving `main`: with IfNotPresent a node that already has an older
+  # `main` would keep it. Switch to IfNotPresent with immutable tags (S4-08).
+  pullPolicy: Always
 # The GHCR packages are private: a docker-registry Secret in the release namespace, for example
 #   kubectl create secret docker-registry ghcr --docker-server=ghcr.io --docker-username=<user> --docker-password=<token>
 imagePullSecrets: []

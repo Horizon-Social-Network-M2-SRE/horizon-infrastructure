@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Smoke test of the Helm release (S4-06), through the Ingress only (what the browser sees).
-# Usage: bash scripts/k8s-smoke-test.sh http://localhost:8180 [namespace]
+# Usage: bash scripts/k8s-smoke-test.sh http://localhost:8180 [namespace] [release]   (defaults: horizon, horizon)
 # Checks the routes (/ to web, /api stripped to the api, /ws to the api), then one user journey:
 # two people connect, one posts, the worker's fan-out puts the post in the other's feed.
 set -uo pipefail
 
-BASE_URL="${1:?usage: k8s-smoke-test.sh <ingress url> [namespace]}"
+BASE_URL="${1:?usage: k8s-smoke-test.sh <ingress url> [namespace] [release]}"
 NAMESPACE="${2:-horizon}"
+RELEASE="${3:-horizon}"
 body="$(mktemp)"
 headers="$(mktemp)"
 trap 'rm -f "$body" "$headers"' EXIT
@@ -29,10 +30,10 @@ json() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))$1)" "$b
 echo "Smoke test of the release in '$NAMESPACE' through $BASE_URL"
 if command -v kubectl >/dev/null; then
   for deploy in api worker web; do
-    if kubectl -n "$NAMESPACE" rollout status "deployment/horizon-$deploy" --timeout=120s >/dev/null 2>&1; then
+    if kubectl -n "$NAMESPACE" rollout status "deployment/$RELEASE-$deploy" --timeout=120s >/dev/null 2>&1; then
       ok "deployment $deploy rolled out"
     else
-      fail "deployment $deploy not ready (kubectl -n $NAMESPACE describe deployment horizon-$deploy)"
+      fail "deployment $deploy not ready (kubectl -n $NAMESPACE describe deployment $RELEASE-$deploy)"
     fi
   done
 fi

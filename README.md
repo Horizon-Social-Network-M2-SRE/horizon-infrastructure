@@ -153,6 +153,9 @@ Settings carried over from Compose, and why:
 
 - **Secrets.** `JWT_SECRET` is generated on install and kept on every upgrade (a new one would sign
   everyone out); set `secrets.jwtSecret` or `secrets.existingSecret` to manage it yourself.
+  Without either, the first `helm upgrade` after the install restarts the api and the worker once even
+  with nothing changed (the install renders the secret twice, so their checksum annotation differs from
+  the stored one); from then on upgrades are stable.
 - **`api.forwardedAllowIps` (default `*`) with a NetworkPolicy.** Only pods of the ingress controller's
   namespace (`ingress.controllerNamespace`) reach the api, so no other pod can forge `X-Forwarded-For`
   and dodge the per-IP rate limit. Add the monitoring namespace to `networkPolicy.extraNamespaces`
@@ -164,8 +167,9 @@ Settings carried over from Compose, and why:
   worker (`inline` leaves it out); the rate limits stay at their defaults.
 
 Probes: the api is ready only while MongoDB and Redis answer (`/health/ready`) and alive on `/health`;
-the worker is ready once it answers a Celery ping. The app containers run as uid 10001 with a
-read-only root filesystem, like in Compose.
+the worker is ready once it answers a Celery ping. The api and the worker run as uid 10001 with a
+read-only root filesystem, like in Compose; the web runs as non-root but writable (Next.js writes its
+cache), as in Compose too.
 
 ## Operations: runbooks and post-mortems
 

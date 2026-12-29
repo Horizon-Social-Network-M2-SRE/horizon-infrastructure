@@ -175,7 +175,8 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/horizon-overview.json
     volumes:
       - ./compose/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./compose/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # The same JSON the Helm chart provisions on the cluster (S4-09); edit it there.
+      - ./charts/horizon/dashboards/horizon-overview.json:/var/lib/grafana/dashboards/horizon-overview.json:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"

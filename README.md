@@ -57,7 +57,7 @@ is kept 7 days in the `prometheus-data` volume (`make clean` deletes it). If 909
 "Horizon: API overview and SLOs": is the api up, availability against the 99.5 % SLO, p95 latency
 against 500 ms, the error budget left for sign-in, traffic by status and route, sign-ins by result,
 and the gateway. It reads the same series as the SLO drafts in `slo/`. Viewing needs no login; to edit
-(the dashboard is provisioned, so save changes to `compose/grafana/dashboards/*.json`), sign in as
+(the dashboard is provisioned, so save changes to `charts/horizon/dashboards/horizon-overview.json`, shared with the cluster), sign in as
 `admin` with `GRAFANA_ADMIN_PASSWORD` (default `horizon-local`, local use only). If 3001 is taken,
 set `GRAFANA_PORT` in `.env`.
 
@@ -170,6 +170,31 @@ Probes: the api is ready only while MongoDB and Redis answer (`/health/ready`) a
 the worker is ready once it answers a Celery ping. The api and the worker run as uid 10001 with a
 read-only root filesystem, like in Compose; the web runs as non-root but writable (Next.js writes its
 cache), as in Compose too.
+
+### Monitoring on the cluster (S4-09)
+
+kube-prometheus-stack (Prometheus Operator, Prometheus, Grafana, kube-state-metrics, node-exporter)
+in the namespace `monitoring`, with `k8s/monitoring/kube-prometheus-stack.values.yaml`:
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring \
+  --create-namespace -f k8s/monitoring/kube-prometheus-stack.values.yaml --set grafana.adminPassword=<password>
+# Horizon scraped and its dashboards loaded (on an existing release: --reset-then-reuse-values)
+helm upgrade --install horizon charts/horizon -n horizon --set monitoring.enabled=true ...
+# The gateway panel: let Traefik's chart create its ServiceMonitor
+helm upgrade traefik traefik/traefik -n traefik --reuse-values --set metrics.prometheus.serviceMonitor.enabled=true
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80   # http://localhost:3000
+```
+
+With `monitoring.enabled=true` the chart adds a ServiceMonitor for the api and a PodMonitor for the
+worker, relabelled `job="api"` and `job="worker"` like in Compose, so the same queries, dashboards and
+SLO specs work on both; the api's NetworkPolicy lets the `monitoring` namespace in. Dashboards are code:
+every `charts/horizon/dashboards/*.json` becomes a ConfigMap the Grafana sidecar loads.
+"Horizon: API overview and SLOs" is the Compose dashboard (Compose mounts the same file);
+"Horizon: platform (Kubernetes)" shows ready replicas, restarts, CPU, memory, volume use and scrape
+targets per workload (volume use needs a storage driver that reports kubelet volume stats; kind's
+local-path does not). Alertmanager stays off until S5-03.
 
 ## Operations: runbooks and post-mortems
 

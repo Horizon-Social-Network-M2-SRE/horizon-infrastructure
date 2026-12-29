@@ -160,6 +160,8 @@ Settings carried over from Compose, and why:
   namespace (`ingress.controllerNamespace`) reach the api, so no other pod can forge `X-Forwarded-For`
   and dodge the per-IP rate limit. Add the monitoring namespace to `networkPolicy.extraNamespaces`
   when Prometheus scrapes the api (S4-09). The CNI must enforce NetworkPolicies (kind's does).
+  MongoDB and Redis have no auth, so two more policies let only the api and the worker of the release
+  reach them (infra #43); the web and every other pod get no answer.
 - **Stopping cleanly.** The api waits `api.preStopSeconds` (5 s) before it stops, as Kubernetes may
   still route to it for a moment after SIGTERM; the grace period stays 30 s. The worker finishes its
   task on SIGTERM and needs no wait.

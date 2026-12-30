@@ -4,6 +4,12 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Alert routing (S5-03). The rules that fire come with S5-01.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 scrape_configs:
   # Application metrics: http_requests_total, http_request_duration_seconds and the module
   # counters (prometheus-fastapi-instrumentator). Scraped directly, not through /api.

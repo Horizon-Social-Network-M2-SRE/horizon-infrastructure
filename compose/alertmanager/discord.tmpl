@@ -1,0 +1,28 @@
+{{ define "horizon.title" -}}
+{{ if eq .Status "resolved" }}RESOLVED {{ end }}{{ if eq .Receiver "page" }}PAGE{{ else }}TICKET{{ end }}:
+{{- with .CommonLabels.sloth_service }} {{ . }}{{ end }}
+{{- if eq (len .Alerts) 1 }} {{ with index .Alerts 0 }}{{ or .Labels.sloth_slo .Labels.alertname }}{{ end }}
+{{- else }} ({{ len .Alerts.Firing }} firing, {{ len .Alerts.Resolved }} resolved){{ end }}
+{{- end }}
+
+{{ define "horizon.alert" -}}
+**{{ or .Labels.sloth_slo .Labels.alertname }}** since {{ .StartsAt.UTC.Format "2 Jan 15:04" }} UTC
+{{- if eq .Status "resolved" }}, resolved {{ .EndsAt.UTC.Format "2 Jan 15:04" }} UTC{{ end }}
+{{- with .Annotations.summary }}
+{{ . }}{{ end }}
+{{- with .Annotations.runbook_url }}
+Runbook: {{ . }}{{ end }}
+{{ end }}
+
+{{ define "horizon.message" -}}
+{{ range .Alerts.Firing }}{{ template "horizon.alert" . }}
+{{ end }}
+{{- range .Alerts.Resolved }}{{ template "horizon.alert" . }}
+{{ end }}
+{{- if eq .Status "firing" }}
+{{- if eq .Receiver "page" }}Fast burn: look at it now.
+{{- else }}Slow burn: open an issue in horizon-infrastructure and plan the fix. No need to act tonight.
+{{- end }}
+{{ end -}}
+Alertmanager: {{ .ExternalURL }}
+{{- end }}

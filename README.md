@@ -36,9 +36,10 @@ The first run creates `.env` from `.env.example` with a random `JWT_SECRET`. `.e
 | http://localhost:8080/api/... | api, with `/api` stripped (`/api/health` → `/health`) |
 | http://localhost:8080/ws | api WebSocket (S3) |
 | http://localhost:9090/targets | Prometheus (S2-09): scrapes the api, the gateway and itself |
+| http://localhost:9093 | Alertmanager (S5-03): the alerts firing now, and silences |
 | http://localhost:3001 | Grafana: the "Horizon: API overview and SLOs" dashboard (no login to view) |
 
-Only the gateway, Prometheus and Grafana publish a port, all on `127.0.0.1`. **If 8080 is already used** (Jenkins, another proxy...), set
+Only the gateway, Prometheus, Alertmanager and Grafana publish a port, all on `127.0.0.1`. **If 8080 is already used** (Jenkins, another proxy...), set
 `GATEWAY_PORT=8081` (or any free port) in `.env`, then `make down && make up`: otherwise the
 gateway cannot bind and `make test` stops with "gateway container is not running". Debug the data
 stores with `docker compose exec mongo mongosh` or `docker compose exec redis redis-cli`.
@@ -50,6 +51,35 @@ through `/api`), `worker` (`worker:9101`, the fan-out metrics), `gateway` (Traef
 the targets should be **UP** within 15 s of `make up`; `make test` fails if `api` or `worker` is not. Data
 is kept 7 days in the `prometheus-data` volume (`make clean` deletes it). If 9090 is taken, set
 `PROMETHEUS_PORT` in `.env`.
+
+### Alerts (S5-03)
+
+Prometheus sends its alerts to Alertmanager (`compose/alertmanager/`), which routes them on the label
+`sloth_severity` and posts them in Discord:
+
+| Route | Alerts | First message | Repeats |
+| --- | --- | --- | --- |
+| `page` | `sloth_severity="page"`, a fast burn: look at it now | after 10 s, one message per service | every hour |
+| `ticket` | everything else, `sloth_severity="ticket"` (a slow burn) first: open an issue | after 1 min, one message per SLO | every 24 h |
+
+A message follows when the alert is resolved. While a page fires, the ticket of the same SLO
+(`sloth_id`) is held back. No rule is loaded yet: the burn-rate rules come with S5-01.
+
+**Turn Discord on.** In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy Webhook
+URL. Put it in `.env` as `DISCORD_WEBHOOK_URL=...`, never in an issue, a commit or a screenshot, then:
+
+```bash
+make up                        # recreates alertmanager with the webhook
+bash scripts/test-alerts.sh    # sends a test fast burn and a test slow burn, checks the routes and Discord
+```
+
+**Without a webhook** the stack starts the same way and the routes are the same, but nobody is notified:
+alerts are only shown on http://localhost:9093 (`docker compose logs alertmanager` says so at start).
+If 9093 is taken, set `ALERTMANAGER_PORT` in `.env`.
+
+**Writing rules (S5-01, S5-08).** Sloth sets `sloth_severity`, `sloth_id`, `sloth_service`, `sloth_slo` and
+the `summary` annotation itself. Add `runbook_url` under `alerting.annotations` in `slo/*.yml` to get the
+runbook link in the message. A rule written by hand sets `sloth_severity` itself, or it is a ticket.
 
 ### Grafana dashboard and failure drill (demo)
 
@@ -185,8 +215,8 @@ outage, and for every drill whose lessons we want to keep.
 
 ## CI
 
-`.github/workflows/compose.yml` validates the Compose files and scripts, then starts the stack
-from `horizon-backend` `main` and runs the smoke tests. The job fails if the backend has no Dockerfile.
+`.github/workflows/compose.yml` validates the Compose files, the scripts and the Prometheus and Alertmanager
+configuration, then starts the stack from `horizon-backend` `main` and runs the smoke tests and the alert test. The job fails if the backend has no Dockerfile.
 
 `.github/workflows/reusable-ci.yml` runs actionlint on every workflow, then calls the reusable
 workflows of the same commit against the apps in `tests/fixtures/` (they never push an image).

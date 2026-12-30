@@ -22,8 +22,20 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
           COMPOSE_PROFILES=web docker compose config --quiet
+      - name: Alertmanager and Prometheus configuration
+        env:
+          JWT_SECRET: ci-only-validation-secret-0123456789abcdef
+        run: |
+          amtool() { docker compose run --rm --no-deps --entrypoint amtool alertmanager "$@"; }
+          config=/etc/alertmanager/alertmanager.yml
+          amtool check-config "$config"
+          amtool config routes test --config.file="$config" --verify.receivers=page sloth_severity=page
+          amtool config routes test --config.file="$config" --verify.receivers=ticket sloth_severity=ticket
+          amtool config routes test --config.file="$config" --verify.receivers=ticket alertname=NoSeverity
+          docker compose run --rm --no-deps --entrypoint promtool prometheus \
+            check config /etc/prometheus/prometheus.yml
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh compose/alertmanager/start.sh
 
   e2e:
     name: Stack starts and smoke tests pass
@@ -49,6 +61,9 @@ jobs:
       - name: Smoke tests
         working-directory: horizon-infrastructure
         run: bash scripts/stack.sh test
+      - name: Test alerts reach the right route
+        working-directory: horizon-infrastructure
+        run: bash scripts/test-alerts.sh
       - name: Logs on failure
         if: failure()
         working-directory: horizon-infrastructure

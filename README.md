@@ -78,6 +78,15 @@ bash scripts/demo-failure.sh redis   # terminal 2: stops Redis 60 s, prints /hea
 While Redis is down `/health/ready` answers 503, sign-in answers 503 (the sessions store is down),
 the "5xx per second" and availability panels move, and everything returns to 200 once Redis is back.
 
+To fill the feed with demo posts, by three users created on the first run:
+
+```bash
+python3 scripts/generate_posts.py --posts 30 --connect-to "Your Name"
+```
+
+A feed only shows your own posts and those of your connections, so accept the requests of the demo users
+under Requests, or sign in as one of them (the script prints the account).
+
 The gateway is Traefik with the same routes as the Kubernetes Ingress, so the refresh cookie
 path (`/api/auth`) and same-origin calls behave like in the cluster.
 
